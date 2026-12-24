@@ -250,14 +250,15 @@ def _init_worker(root_str: str, rig_str: str, asf_root_str: str, c3d_root_str: s
     })
 
 
-def _skin_soma_clip(npz_path: Path, frame_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _skin_soma_clip(npz_path: Path, frame_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     d = np.load(npz_path, allow_pickle=False)
-    poses77 = d["poses"][frame_ids].astype(np.float32)
-    transl = d["transl"][frame_ids].astype(np.float32)
+    poses77_all = d["poses"].astype(np.float32)
+    transl_all = d["transl"].astype(np.float32)
     sp = d["scale_params"].astype(np.float32).reshape(-1)
-    M_bones, wp = compute_soma_skin_matrices(_CTX["rig_data"], poses77, transl, sp)
-    verts = skin_vertices_lbs(_CTX["rig_data"], M_bones)
-    return verts, wp
+    M_all, wp_all = compute_soma_skin_matrices(_CTX["rig_data"], poses77_all, transl_all, sp)
+    fids_c = np.minimum(frame_ids, M_all.shape[0] - 1)
+    verts = skin_vertices_lbs(_CTX["rig_data"], M_all[fids_c])
+    return verts, wp_all[fids_c], wp_all
 
 
 def _render_one(task: tuple[dict[str, Any], str, int, float]) -> dict[str, Any]:
@@ -272,7 +273,7 @@ def _render_one(task: tuple[dict[str, Any], str, int, float]) -> dict[str, Any]:
         fids = fids[: int(max_sec * fps)]
     K = len(fids)
 
-    verts_k, soma_jp = _skin_soma_clip(npz_path, fids)
+    verts_k, soma_jp, soma_jp_60 = _skin_soma_clip(npz_path, fids)
 
     # Load aligned CMU ASF/AMC if available
     cmu_gp = cmu_gr = cmu_names = cmu_parents = None
@@ -327,7 +328,7 @@ def _render_one(task: tuple[dict[str, Any], str, int, float]) -> dict[str, Any]:
         c3d_full = load_aligned_c3d_clip(
             _CTX["c3d_map"][cid],
             rec,
-            soma_jp,
+            soma_jp_60,
             _CTX["b23_idx"],
             cmu_trim_start=ts,
             cmu_trim_end=te,

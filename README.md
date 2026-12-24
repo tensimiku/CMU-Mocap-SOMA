@@ -23,6 +23,9 @@ size_categories:
 
 A standalone, license-clean conversion of the **entire CMU Motion Capture Database** (`2,546 / 2,548` clips across `113` subjects, **`2,386,157` frames / `11.047` hours** at **60 fps**, **`2,395 / 2,548` (`94.0%`) C3D optical coverage**) into official **NVlabs/SOMA-X** `.npz` format (`keep_root=False`, `identity_coeffs=0`, per-subject uniform ASF-fitted bone `scale_params`, including unified L/R-symmetric Subject `144`).
 
+- **GitHub (Code, Docs & Offline 3D Viewer)**: https://github.com/tensimiku/CMU-Mocap-SOMA
+- **Hugging Face Hub (Refined Dataset & Sample Videos)**: https://huggingface.co/datasets/kakakim/CMU-Mocap-SOMA
+
 - **Zero AMASS / SMPL-X dependencies** — built solely from open CMU ASF/AMC + optical C3D data and Apache-2.0 **NVlabs/SOMA-X** (with CC BY 4.0 **Kimodo-SOMA** pose prior statistics from `SegerEnd/SprongMotion-100K` for neural training & shoulder rhythm only; zero redistributed SprongMotion clips).
 - **Marker-grounded neural recovery (`SOMA-DAMO v5`, `lod="low"` barycentric)** — combines surgical ASF/AMC cleaning with a custom SOMA-native **DAMO (SIGGRAPH 2025)** center-aligned attention transformer (`8.13M` params, `seq_len=7`) fine-tuned on **`1,285` Gold paired CMU C3D ↔ SOMA clips** (with universal H2 foot/toe alignment) **mixed with `4,500` Kimodo-SOMA (`1.62M` frames @ 60 fps) synthetic marker sequences** sampled continuously from **`SOMALayer(lod="low")` (`4,505` verts, `9,006` tris)** via **barycentric area + Vicon-41 region-balanced weighting** (`vicon_region_mix=0.70`), slashing foot/toe rotation errors (`LeftFoot 21.98° → 6.98°`, `RightFoot 21.17° → 6.71°`, `LeftHand 15.85° → 14.38°`, `RightHand 19.62° → 17.69°` on real `TR_SUB(40)` clips vs. `v4`) and cutting corpus C3D RMSE **`p95 25.20 → 22.08 mm`**, **`max 57.33 → 43.72 mm`**.
 - **Universal H2 foot alignment, 1-DOF toe hinge & straight-leg Y-spin guard** — verified across all `112 / 112` CMU ASF skeletons (`ltibia/rtibia` universally splayed `±20.0°`, while `lfoot/rfoot` pitch varies `-48.6° .. -3.4°` per subject): applies `a_ltib`/`a_rtib` directly to foot/toe frames (removing the universal `±20°` supinated ankle roll), preserves child toes across 180° ankle unwraps, enforces an exact 1-DOF `ToeBase` X-pitch hinge (`max_toe_offaxis_deg = 5.00°`, **`0` clips `> 5.5°`** vs. `2,140` clips `> 10°` in `v4`), and guards `disambiguate_limbs_from_vicon()` against lateral `RKNE/LKNE` marker offsets (`bend > 25°` + `dot(x_col, pelvis_x) > 0.35`, dropping `c3d_neural_pure` straight-leg Y-spins to **`0`**; `79_78` `59.5° → 1.6°`).
@@ -170,7 +173,22 @@ See **[`docs/ARTIFACT_FIXES.md`](docs/ARTIFACT_FIXES.md)** for full root-cause a
 ### 1. Side-by-Side Comparison Videos (`qa_videos/`)
 
 Generated with [`scripts/render_compare_video.py`](scripts/render_compare_video.py) (`CMU Original Skeleton | C3D Real Optical Markers | SOMA-X 3D Mesh`):
-- **Highlight reel (`101.6 s`, `1280×500`, H.264 30 fps)**: `qa_videos/cmu_soma_showcase.mp4`
+- **Raw ASF/AMC-Fail vs. CMU-Mocap-SOMA Rescue Samples (`qa_videos/amc_fail_samples/`, 55-bone `lod="mid"` rig, 30 fps H.264)**:
+  - **Highlight reel (`57.30 s`, `1280×540`, `5.48 MB`)**: `qa_videos/amc_fail_samples/amc_fail_vs_soma_reel.mp4`
+  - **8 individual clips**:
+
+    | Clip | Motion | Raw ASF/AMC Failure | CMU-Mocap-SOMA Result |
+    | :--- | :--- | :--- | :--- |
+    | `03_02.mp4` | Walk on uneven terrain | `142.19 mm` divergence from C3D | `c3d_neural_pure` · **`6.84 mm` Gold** |
+    | `05_16.mp4` | Ballet (`coupe dessous, jete`) | Pelvis 180° flip | `c3d_neural_hybrid` · **`27.65 mm` Gold** |
+    | `89_03.mp4` | Flip & one-hand stand | Broken AMC + static pelvis L↔R swap | `c3d_neural_pure` · **`22.30 mm` Gold** |
+    | `90_19.mp4` | Monkey backflip | `131.56 mm` divergence from C3D | `c3d_neural_pure` · **`27.35 mm` Gold** |
+    | `104_26.mp4` | Crouch | Legs off `537–611 mm` | `c3d_neural_pure` · **`14.52 mm` Gold** |
+    | `138_31.mp4` | Story | Upside-down head (`-0.423`) + exit tail | `c3d_neural_pure` · **`8.49 mm` Gold** |
+    | `126_02.mp4` | Back Stroke | `179°` arm-hand counter-twist | `c3d_neural_pure` · **`21.26 mm` Gold** |
+    | `01_14.mp4` | Playground monkey bars | Counter-twist & overhead elbow bend | `c3d_neural_pure` · **`28.86 mm` Gold** |
+
+- **General showcase reel (`101.6 s`, `1280×500`, H.264 30 fps)**: `qa_videos/cmu_soma_showcase.mp4`
 - **4×3 synchronized mosaic (`10.0 s`, `1280×720`, H.264 30 fps)**: `qa_videos/cmu_soma_grid.mp4`
 - **12 individual showcase clips**: `02_01`, `18_08`, `126_01`, `24_01`, `127_32`, `143_21`, `144_01`, `144_05`, `138_54`, `117_05`, `69_35`, `60_06`.
 
@@ -384,7 +402,7 @@ OMP_NUM_THREADS=1 python scripts/export_viewer_rig.py --lod mid --out viewer_ass
 
 ```bash
 pip install huggingface-hub
-huggingface-cli upload <your-username>/CMU-Mocap-SOMA . . --repo-type dataset \
+huggingface-cli upload kakakim/CMU-Mocap-SOMA . . --repo-type dataset \
   --exclude "data/*" "*.zip" "outputs/*" "release/*" ".git/*" "**/__pycache__/*" \
             "*.tmp" "*.tmp.*" "checkpoints/soma_damo_best.pt" \
             "checkpoints/soma_damo_v2_best.pt" "checkpoints/soma_damo_v3_best.pt" \
