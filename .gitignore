@@ -1,0 +1,21 @@
+# Large binary dataset, raw archives, videos & legacy artifacts (hosted on Hugging Face Hub)
+motions/
+qa_videos/
+checkpoints/*.pt
+data/
+outputs/
+release/
+*.zip
+
+# Python caches / virtual environments / temp atomic-write files
+__pycache__/
+*.py[cod]
+.venv/
+*.tmp
+*.tmp.npz
+*.tmp.json
+*.tmp.mp4
+*.npz.tmp
+*.json.tmp
+*.mp4.tmp
+.DS_Store

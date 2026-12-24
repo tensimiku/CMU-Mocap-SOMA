@@ -1,0 +1,18 @@
+# --- Offline 3D Comparison Viewer (scripts/compare_viewer.py) ---
+numpy>=1.24
+scipy>=1.10
+# Optional: enables live C3D optical marker overlays in viewer & video QA
+c3d>=0.5
+
+# --- Side-by-Side MP4 Video QA & Before/After Docs ---
+# Also requires system `ffmpeg` on $PATH for MP4 encoding.
+opencv-python-headless>=4.8
+pillow>=10.0
+
+# --- Full CUDA Conversion & SOMA-DAMO Training Pipeline ---
+torch>=2.1
+pyarrow>=14.0
+huggingface-hub>=0.23
+# Required only for running conversion / manifest verification / rig export:
+#   py-soma-x   (https://github.com/NVlabs/SOMA-X, Apache-2.0)
+#   warp-lang   (installed with py-soma-x)
