@@ -1,5 +1,7 @@
 # CMU-Mocap-SOMA Artifact Fixes & Before/After Visual Verification
 
+[← Back to README](../README.md) · [Pipeline & Metrics](PIPELINE.md) · [Visual QA & Viewer](VISUAL_QA.md)
+
 This document records every major conversion artifact class identified and resolved across **Phase 4** (multi-actor C3D, 60/120 Hz physics FPS, biomechanical hinge barriers, Gold+Bronze-aug `SomaDamo v2`), **Phase 5** (proximal limb flips, SOMA-native procedural twist handling, palm inversions, Kimodo-SOMA scapulohumeral shoulder/clavicle rhythm, `SomaDamo v3`, and 55-bone offline viewer skinning), **Phase 6** (C3D pelvis marker L↔R swaps & AMC root flips, Vicon dual-branch knee conjugation & paired knee-pole-vector IK repair, and leg-only velocity-scaled stance foot-pinning), **Phase 7** (`allc3d_56789.zip` integration -> **`2,395 / 2,548 (94.0%)`** C3D coverage, `266` C3D-header FPS corrections, `SomaDamo v4`, and lightly-trimmed pure-C3D auto-promotion), and **v5 / Phase 8** (universal H2 foot/toe alignment verified across all 112 ASF skeletons, exact 1-DOF `ToeBase` hinge, lateral-knee straight-leg Y-spin guard, and `lod="low"` barycentric Area+Vicon-41 **`SomaDamo v5`**).
 
 All Before/After motion sheets below were rendered using the real **NVlabs/SOMA-X `SOMALayer(lod='low', apply_correctives=True)`** on identical camera viewpoints, comparing genuinely archived prior-phase `.npz` outputs (`BEFORE`) against the updated `.npz` outputs (`AFTER`), with aligned real C3D optical markers overlaid in green.
@@ -23,15 +25,15 @@ All Before/After motion sheets below were rendered using the real **NVlabs/SOMA-
 | **C3D marker RMSE, inlier max (mm)** | — | `144.75` | `142.19` | `57.33` | **`43.72`** |
 | **C3D marker RMSE, inlier mean (mm)** | `18.29` | `14.44` | `13.72` | `12.71` | **`11.76`** |
 | **Max EE position jerk (m/s^3)** | — | `387,112` | `5,154` | `5,154` | **`4,306`** (`p99 3,385`) |
-| **EE ang vel p95 / max (deg/s)** | — | `537.3 / 1,026.3` | `554.0 / 869.6` | `515.3 / 869.8` | **`516.1 / 941.8`** |
+| **EE ang vel p95 / max (deg/s)** | — | `537.3 / 1,026.3` | `554.0 / 869.6` | `515.3 / 869.8` | **`515.4 / 941.8`** |
 | **Clips with knee step `> 25 deg`** | — | `2` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Clips with spine yaw `> 90 deg`** | — | `2` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Subject `144` C3D-only max RMSE (mm, n=34)** | `29.91` | `22.85` | `22.85` | `22.85` | **`21.69`** (`34/34` Gold) |
 | **Clips with `\|ToeBase off-axis\| > 5.5 deg`** | — | — | — | `2,140` (`>10 deg`) | **`0 / 2,546` (max `5.00 deg`)** |
-| **Pure-C3D straight-leg Y-spins (`>35 deg/25f`)** | — | — | — | `3` | **`0 / 101`** |
+| **Pure-C3D straight-leg Y-spins (`>35 deg/25f`)** | — | — | — | `3` | **`0 / 111`** |
 | **Clips with `\|ForeArm twist\| > 1.0 deg`** | `398` (max `81.2 deg`) | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Clips with `\|Clavicle twist\| > 36 deg`** | `8` (max `90.7 deg`) | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
-| **Clips with `\|Arm twist\| > 105 deg`** | `206` (max `180.0 deg`) | `3 / 2,546` | `6 / 2,546` | `6 / 2,546` | **`38 / 2,546`*** |
+| **Clips with `\|Arm twist\| > 105 deg`** | `206` (max `180.0 deg`) | `3 / 2,546` | `6 / 2,546` | `6 / 2,546` | **`33 / 2,546`*** |
 | **Clips with `\|Hand twist\| > 95.5 deg`** | `268` (max `178.0 deg`) | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Clips with `Hand swing > 75.5 deg`** | `176` (max `141.6 deg`) | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Severe knee/elbow violations (`<-10 deg` / `>15 deg`)** | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
@@ -263,6 +265,8 @@ All Before/After motion sheets below were rendered using the real **NVlabs/SOMA-
     - **`88_02` (`36.13 -> 33.63 mm`), `104_48` (`44.08 -> 33.73 mm`, `hSw 0.03°`), `111_06` (`43.72 mm`, `jk 2,130 -> 1,934`)**: clean pure-C3D
     - **`80_30` (`16.35 -> 15.64 mm`, `hSw 0.07°`), `91_50` / `105_50` (`18.00 mm`, `hSw 0.09°`)**: straight neutral wrists
     - **Corpus totals**: **`Gold 2,501 / 2,546 (98.2%, 2,149 unique)`**, **`Silver 42 (1.6%, 30 unique)`**, **`Bronze 3 (0.1%, 0 unique)`**, **`Promoted -> Pure C3D: 56`**, **`max C3D RMSE: 46.46 -> 43.72 mm`**, **`p99: 31.02 -> 30.24 mm`**, **`p95: 22.11 -> 22.08 mm`**, **`|Arm twist| > 105°: 38 -> 33`**.
+
+![Curated Pure-C3D Arm & Wrist Rescue](images/example_curated_arm_rescue_v5.png)
 
 ---
 
