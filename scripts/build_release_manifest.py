@@ -85,7 +85,7 @@ def main() -> int:
     ap.add_argument("--log-dir", default=str(repo_root / "outputs/batch_logs_v3"))
     ap.add_argument("--index-json", default=str(repo_root / "outputs/dataset_index.json"))
     ap.add_argument("--pilot-qa", default=str(repo_root / "outputs/pilot_qa"))
-    ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 
     from soma import SOMALayer
@@ -227,7 +227,16 @@ def main() -> int:
     replay_ids = sorted(set(s144_ids + worst_c3d + worst_amc + rand_ids))
     row_map = {r["clip_id"]: r for r in rows}
 
-    device = args.device if torch.cuda.is_available() else "cpu"
+    if args.device == "auto" or args.device.startswith("cuda"):
+        try:
+            from gpu_health import pick_best_device
+            device = pick_best_device(args.device)
+        except Exception as exc:
+            print(f"[warn] gpu_health probe failed ({exc}); falling back to default check", flush=True)
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    else:
+        device = args.device
+    print(f"Using device={device} for SOMALayer.pose replay verification", flush=True)
     soma_layer = SOMALayer(identity_model_type="soma", device=device, lod="xlo", correctives_model_path=None)
     replay_failures: list[str] = []
     for cid in replay_ids:

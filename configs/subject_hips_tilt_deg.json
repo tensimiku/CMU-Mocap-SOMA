@@ -1,0 +1,40 @@
+{
+  "description": "Subject-level rigid Hips sagittal pitch compensation (deg around +X) for ASF skeletons with GEM-X-verified pelvis-frame pitch bias.",
+  "subjects": {
+    "05": {
+      "hips_tilt_comp_deg": -20.6,
+      "source": "gemx_allmpg_0",
+      "n_high_conf": 16,
+      "median_delta_deg": 20.6,
+      "iqr_deg": 6.5,
+      "soma_spine_pitch_med_deg": -25.5
+    },
+    "26": {
+      "hips_tilt_comp_deg": -12.8,
+      "source": "gemx_full_audit",
+      "n_high_conf": 7,
+      "median_delta_deg": 12.79,
+      "iqr_deg": 0.85,
+      "sign_agreement": 1.0,
+      "soma_spine_pitch_med_deg": -11.88
+    },
+    "28": {
+      "hips_tilt_comp_deg": -21.0,
+      "source": "gemx_full_audit",
+      "n_high_conf": 13,
+      "median_delta_deg": 20.98,
+      "iqr_deg": 2.78,
+      "sign_agreement": 1.0,
+      "soma_spine_pitch_med_deg": -13.33
+    },
+    "39": {
+      "hips_tilt_comp_deg": -18.6,
+      "source": "gemx_full_audit",
+      "n_high_conf": 5,
+      "median_delta_deg": 18.65,
+      "iqr_deg": 0.92,
+      "sign_agreement": 1.0,
+      "soma_spine_pitch_med_deg": -21.74
+    }
+  }
+}

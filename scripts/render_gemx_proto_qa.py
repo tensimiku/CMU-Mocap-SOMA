@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -20,6 +21,10 @@ import torch
 from PIL import Image, ImageDraw
 from scipy.spatial.transform import Rotation
 from soma import SOMALayer
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 
 def _yaw_align_verts(v: np.ndarray, pelvis_R: np.ndarray) -> np.ndarray:
@@ -68,7 +73,7 @@ def _render_mesh_panel(verts: np.ndarray, faces: np.ndarray, color: str, title: 
     fig.text(0.5, 0.94, title, color="#e6edf7", fontsize=8.5, ha="center", va="center", fontweight="bold")
     fig.canvas.draw()
     w, h = fig.canvas.get_width_height()
-    img = np.frombuffer(fig.canvas.tostring_rgb(), dtype=np.uint8).reshape(h, w, 3).copy()
+    img = np.asarray(fig.canvas.buffer_rgba(), dtype=np.uint8)[..., :3].copy()
     plt.close(fig)
     return img
 
@@ -76,23 +81,45 @@ def _render_mesh_panel(verts: np.ndarray, faces: np.ndarray, color: str, title: 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--proto-dir", default="outputs/gemx_proto")
+    ap.add_argument("--proto-dirs", nargs="*", default=[], help="Optional multiple GEM-X output dirs to search in order")
     ap.add_argument("--soma-root", default="release")
     ap.add_argument("--clips", nargs="+", required=True)
     ap.add_argument("--out-png", default="outputs/gemx_proto/proto_qa_sheet.png")
-    ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 
-    proto_dir = Path(args.proto_dir)
+    if args.device == "auto" or args.device.startswith("cuda"):
+        try:
+            from gpu_health import pick_best_device
+            device = pick_best_device(args.device)
+        except Exception as exc:
+            print(f"[warn] gpu_health probe failed ({exc}); using default CUDA check", flush=True)
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    else:
+        device = args.device
+
+    search_dirs = [Path(d) for d in args.proto_dirs] if args.proto_dirs else [Path(args.proto_dir)]
     soma_root = Path(args.soma_root)
-    layer = SOMALayer(identity_model_type="soma", device=args.device, lod="low")
+    layer = SOMALayer(identity_model_type="soma", device=device, lod="low")
     faces = layer.faces.cpu().numpy() if hasattr(layer, "faces") else layer.f.cpu().numpy()
 
     cell_w, cell_h = 300, 225
+    valid_entries: list[tuple[str, Path]] = []
+    for cid in args.clips:
+        for d in search_dirs:
+            if (d / f"{cid}_compare.json").exists() and (d / f"{cid}_gemx.npz").exists() and (d / f"{cid}_dbg_frames.npy").exists():
+                valid_entries.append((cid, d))
+                break
+
+    if not valid_entries:
+        print("No valid clips found in", [str(d) for d in search_dirs])
+        return 1
+
     # 3 timestamps per clip, each timestamp shows [MPG | GEM-X | CMU-SOMA] -> 9 columns wide, 1 row per clip
-    canvas = Image.new("RGB", (cell_w * 9, cell_h * len(args.clips)), (17, 22, 32))
+    canvas = Image.new("RGB", (cell_w * 9, cell_h * len(valid_entries)), (17, 22, 32))
     draw = ImageDraw.Draw(canvas)
 
-    for ri, cid in enumerate(args.clips):
+    for ri, (cid, proto_dir) in enumerate(valid_entries):
         cmp_p = proto_dir / f"{cid}_compare.json"
         if not cmp_p.exists():
             continue
@@ -109,20 +136,20 @@ def main() -> int:
         s_ids = [p[1] for p in pairs]
         with torch.no_grad():
             layer.prepare_identity(
-                torch.from_numpy(gd["identity_coeffs"]).to(args.device),
-                torch.from_numpy(gd["scale_params"]).to(args.device),
+                torch.from_numpy(gd["identity_coeffs"]).to(device),
+                torch.from_numpy(gd["scale_params"]).to(device),
             )
             gv = layer.pose(
-                poses=torch.from_numpy(np.ascontiguousarray(gd["poses"][g_ids])).to(args.device),
-                transl=torch.from_numpy(np.ascontiguousarray(gd["transl"][g_ids])).to(args.device),
+                poses=torch.from_numpy(np.ascontiguousarray(gd["poses"][g_ids])).to(device),
+                transl=torch.from_numpy(np.ascontiguousarray(gd["transl"][g_ids])).to(device),
             )["vertices"].cpu().numpy()
             layer.prepare_identity(
-                torch.from_numpy(sd["identity_coeffs"]).to(args.device),
-                torch.from_numpy(sd["scale_params"]).to(args.device),
+                torch.from_numpy(sd["identity_coeffs"]).to(device),
+                torch.from_numpy(sd["scale_params"]).to(device),
             )
             sv = layer.pose(
-                poses=torch.from_numpy(np.ascontiguousarray(sd["poses"][s_ids])).to(args.device),
-                transl=torch.from_numpy(np.ascontiguousarray(sd["transl"][s_ids])).to(args.device),
+                poses=torch.from_numpy(np.ascontiguousarray(sd["poses"][s_ids])).to(device),
+                transl=torch.from_numpy(np.ascontiguousarray(sd["transl"][s_ids])).to(device),
             )["vertices"].cpu().numpy()
 
         for ti, (gf, sf) in enumerate(pairs):

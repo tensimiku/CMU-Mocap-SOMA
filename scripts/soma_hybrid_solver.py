@@ -583,6 +583,23 @@ def _rot_z_np(ang: np.ndarray) -> np.ndarray:
     ], axis=-2)
 
 
+def apply_hips_tilt_compensation_np(R_b23: np.ndarray, comp_deg: float) -> np.ndarray:
+    """Apply exact rigid sagittal pitch compensation (deg around +X) to Hips and counter-rotate children.
+
+    Preserves world orientations and positions of Spine1 (1), LeftLeg (15), RightLeg (19), and all
+    descendants identically while removing ASF pelvis-frame tilt bias.
+    """
+    if abs(comp_deg) < 1e-4:
+        return R_b23
+    R_fix = _rot_x_np(np.array(math.radians(comp_deg), dtype=np.float64)).astype(np.float32)
+    R_fix_T = R_fix.T
+    out = R_b23.copy()
+    out[:, 0] = np.einsum("tij,jk->tik", out[:, 0], R_fix)
+    for child_i in (1, 15, 19):
+        out[:, child_i] = np.einsum("ij,tjk->tik", R_fix_T, out[:, child_i])
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Kimodo-SOMA (SprongMotion-100K) Scapulohumeral Rhythm Prior
 # ---------------------------------------------------------------------------
@@ -1953,6 +1970,7 @@ def solve_c3d_neural_hybrid(
     align_marker_names: list[str] | None = None,
     n_steps: int = 180,
     neutral_hand_swing: bool = False,
+    hips_tilt_comp_deg: float = 0.0,
     device: str = "cuda:0",
 ) -> dict[str, Any]:
     """Solve a 60 fps C3D clip (with optional cleaned ASF/AMC warm start) using SOMA-DAMO + GPU FK."""
@@ -2253,6 +2271,10 @@ def solve_c3d_neural_hybrid(
             a_h = np.asarray(ax_list, dtype=np.float64)
             _, phi_h, _ = _swing_twist_np(R_init[:, hd_i].astype(np.float64), a_h)
             R_init[:, hd_i] = Rotation.from_rotvec(phi_h[:, None] * a_h[None, :]).as_matrix().astype(np.float32)
+
+    # Rigid subject-level Hips pitch compensation (ASF/AMC-backed clips ONLY; never pure-C3D)
+    if (not use_pure_nn) and abs(hips_tilt_comp_deg) > 1e-4:
+        R_init = apply_hips_tilt_compensation_np(R_init, hips_tilt_comp_deg)
 
     # First least-squares refit of local offsets Z against initial FK transforms!
     with torch.no_grad():
@@ -2594,6 +2616,7 @@ def solve_c3d_neural_hybrid(
             **upper_m,
             "geom_lbs_fallback": used_geom_lbs_fallback,
             "rts_pass2_guard": rts_pass2,
+            "hips_tilt_comp_deg": round(float(hips_tilt_comp_deg if not use_pure_nn else 0.0), 2),
             "trimmed_leading_frames": int(trim_lead),
             "trimmed_trailing_frames": int(trim_tail),
             "solve_time_sec": round(time.time() - t0, 2),
@@ -2621,17 +2644,24 @@ def solve_asf_amc_temporal(
     limb_glitch_mask: np.ndarray | None = None,
     pelvis_glitch_mask: np.ndarray | None = None,
     n_steps: int = 120,
+    hips_tilt_comp_deg: float = 0.0,
     device: str = "cuda:0",
 ) -> dict[str, Any]:
     """GPU-batched differentiable FK refinement for AMC-only clips with temporal jerk & anatomical barriers."""
     t0 = time.time()
     T = poses_b23_aa.shape[0]
     sp_t = torch.from_numpy(scale_params.astype(np.float32)).to(device)
-    R_init_t = axis_angle_to_mat(torch.from_numpy(poses_b23_aa).to(device))
+    R_init_np = axis_angle_to_mat(torch.from_numpy(poses_b23_aa)).numpy()
+    tgt_rg_work = target_rg_b23.astype(np.float32).copy()
+    if abs(hips_tilt_comp_deg) > 1e-4:
+        R_init_np = apply_hips_tilt_compensation_np(R_init_np, hips_tilt_comp_deg)
+        R_fix = _rot_x_np(np.array(math.radians(hips_tilt_comp_deg), dtype=np.float64)).astype(np.float32)
+        tgt_rg_work[:, 0] = np.einsum("tij,jk->tik", tgt_rg_work[:, 0], R_fix)
+    R_init_t = torch.from_numpy(R_init_np).to(device)
     d6_p = torch.nn.Parameter(mat_to_rot6d(R_init_t).clone())
     tr_p = torch.nn.Parameter(torch.from_numpy(transl_init.astype(np.float32)).to(device).clone())
 
-    tgt_rg_t = torch.from_numpy(target_rg_b23.astype(np.float32)).to(device)      # (T, 23, 3, 3)
+    tgt_rg_t = torch.from_numpy(tgt_rg_work).to(device)      # (T, 23, 3, 3)
     cmu_p_t = torch.from_numpy(cmu_target_pos.astype(np.float32)).to(device)      # (T, 23, 3)
 
     # Limb target unit directions
@@ -2762,6 +2792,7 @@ def solve_asf_amc_temporal(
             "post_rts_foot_lock_applied": bool(post_foot_lock),
             **hinge_m,
             **upper_m,
+            "hips_tilt_comp_deg": round(float(hips_tilt_comp_deg), 2),
             "rts_pass2_guard": rts_pass2,
             "solve_time_sec": round(time.time() - t0, 2),
         },

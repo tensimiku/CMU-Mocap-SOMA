@@ -41,8 +41,10 @@ if str(SCRIPT_DIR) not in sys.path:
 
 # Clips visually verified to benefit from pure-C3D solving (counter-twist, wand jitter, or AMC divergence)
 CURATED_PURE_C3D_CLIPS: set[str] = {
-    "13_34", "26_11", "28_03", "28_07", "29_20",
-    "80_30", "88_02", "88_05", "104_48", "111_06", "126_02",
+    "13_34", "26_11", "28_03", "28_05", "28_07", "29_20",
+    "54_11", "54_16", "79_28", "79_84",
+    "80_19", "80_30", "80_57", "80_66",
+    "88_02", "88_05", "104_48", "111_06", "126_02",
 }
 # Clips visually verified to need neutral wrist swing (removes static AMC/DAMO wrist crook at start/run)
 CURATED_NEUTRAL_HAND_CLIPS: set[str] = {"80_30", "91_50", "105_50", "104_48"}
@@ -52,6 +54,28 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _load_hips_tilt_map(path_str: str) -> dict[str, float]:
+    """Load subject->hips_tilt_comp_deg map from nested or flat JSON config."""
+    if not path_str:
+        return {}
+    p = Path(path_str)
+    if not p.exists():
+        return {}
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    src = raw.get("subjects", raw) if isinstance(raw, dict) else {}
+    out: dict[str, float] = {}
+    for k, v in src.items():
+        if isinstance(v, dict):
+            if "hips_tilt_comp_deg" in v:
+                out[str(k)] = float(v["hips_tilt_comp_deg"])
+        else:
+            try:
+                out[str(k)] = float(v)
+            except (TypeError, ValueError):
+                continue
+    return out
 
 
 def _limb_dir_err_deg(joints_b23: np.ndarray, cmu_target_pos: np.ndarray, pairs: list[tuple[int, int]]) -> float:
@@ -198,6 +222,10 @@ def run_shard(args: argparse.Namespace) -> int:
     if args.subject_144_scale:
         s144_scale = np.load(args.subject_144_scale, allow_pickle=False).reshape(-1).astype(np.float32)
 
+    hips_tilt_map = _load_hips_tilt_map(args.hips_tilt_json)
+    if hips_tilt_map:
+        print(f"[shard {args.shard}] Loaded hips_tilt_comp_deg for {len(hips_tilt_map)} subject(s): {hips_tilt_map}", flush=True)
+
     shard_clips = all_clips[args.shard :: args.num_shards]
     print(
         f"[shard {args.shard}/{args.num_shards} @ {args.device}] Assigned {len(shard_clips)} / {len(all_clips)} clips",
@@ -221,6 +249,7 @@ def run_shard(args: argparse.Namespace) -> int:
     for ci, rec in enumerate(shard_clips, 1):
         cid = rec["clip_id"]
         sub = rec["subject"]
+        hips_comp = float(hips_tilt_map.get(sub, 0.0))
         sub_dir = motions_dir / sub
         sub_dir.mkdir(parents=True, exist_ok=True)
         out_npz = sub_dir / f"{cid}.npz"
@@ -292,7 +321,8 @@ def run_shard(args: argparse.Namespace) -> int:
                     sol = solve_asf_amc_temporal(
                         poses_b, transl_b, bd["target_rg_b23"], bd["cmu_target_pos"],
                         sp_b, spec, soma_layer, hand_glitch_mask=hm_b, limb_glitch_mask=lm_b,
-                        pelvis_glitch_mask=pm_b, n_steps=120, device=device,
+                        pelvis_glitch_mask=pm_b, n_steps=120,
+                        hips_tilt_comp_deg=hips_comp, device=device,
                     )
                     fallback_to_amc = True
                 elif cid in CURATED_PURE_C3D_CLIPS:
@@ -327,6 +357,7 @@ def run_shard(args: argparse.Namespace) -> int:
                         align_marker_names=c3d_d["marker_names"],
                         n_steps=180,
                         neutral_hand_swing=(cid in CURATED_NEUTRAL_HAND_CLIPS),
+                        hips_tilt_comp_deg=hips_comp,
                         device=device,
                     )
                     limb_c3d = _limb_dir_err_deg(sol_c3d["joints_b23"], bd["cmu_target_pos"][:L], LIMB_BONE_PAIRS_B23)
@@ -407,7 +438,8 @@ def run_shard(args: argparse.Namespace) -> int:
                         sol_amc = solve_asf_amc_temporal(
                             poses_b, transl_b, bd["target_rg_b23"], bd["cmu_target_pos"],
                             sp_b, spec, soma_layer, hand_glitch_mask=hm_b, limb_glitch_mask=lm_b,
-                            pelvis_glitch_mask=pm_b, n_steps=120, device=device,
+                            pelvis_glitch_mask=pm_b, n_steps=120,
+                            hips_tilt_comp_deg=hips_comp, device=device,
                         )
                         if sol_amc["metrics"]["limb_dir_err_deg"] < limb_c3d:
                             sol = sol_amc
@@ -466,7 +498,8 @@ def run_shard(args: argparse.Namespace) -> int:
                     bd["poses_b23_aa"], bd["transl_init"], bd["target_rg_b23"],
                     bd["cmu_target_pos"], bd["scale_params"], spec, soma_layer,
                     hand_glitch_mask=bd["hand_glitch_mask"], limb_glitch_mask=lm_b,
-                    pelvis_glitch_mask=pm_b, n_steps=120, device=device,
+                    pelvis_glitch_mask=pm_b, n_steps=120,
+                    hips_tilt_comp_deg=hips_comp, device=device,
                 )
 
             poses_77 = sol["poses_77_aa"]
@@ -522,6 +555,7 @@ def run_shard(args: argparse.Namespace) -> int:
                 "fallback_to_amc": fallback_to_amc,
                 "promoted_to_pure_c3d": promoted_to_pure_c3d,
                 "fallback_reason": fallback_reason,
+                "hips_tilt_comp_deg": float(hips_comp if sol["solver_mode"] != "c3d_neural_pure" else 0.0),
                 "c3d_paired_rmse_mm": c3d_paired_rmse_mm,
                 "c3d_paired_limb_deg": c3d_paired_err_deg,
                 "T60": int(poses_77.shape[0]),
@@ -583,27 +617,50 @@ def run_shard(args: argparse.Namespace) -> int:
 
 
 def launch_multi_gpu(args: argparse.Namespace) -> int:
-    gpus = [g.strip() for g in args.gpus.split(",") if g.strip()]
+    from gpu_health import is_gpu_smi_healthy, probe_healthy_gpus
+
+    raw_gpus = args.gpus.strip().lower()
+    if raw_gpus == "auto":
+        healthy_ints = probe_healthy_gpus()
+    else:
+        req_ints = [int(g.strip().replace("cuda:", "")) for g in args.gpus.split(",") if g.strip()]
+        healthy_ints = probe_healthy_gpus(requested=req_ints)
+        if not healthy_ints:
+            print(f"[warn] None of requested GPUs {req_ints} are healthy; probing all GPUs...", flush=True)
+            healthy_ints = probe_healthy_gpus()
+    if not healthy_ints:
+        raise RuntimeError("No healthy CUDA GPUs detected by gpu_health.probe_healthy_gpus()")
+
+    gpus = [str(g) for g in healthy_ints]
     num_shards = len(gpus) * args.workers_per_gpu
     log_dir = Path(args.log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
+    idx_data = json.loads(Path(args.index_json).read_text(encoding="utf-8"))
+    boot_data = json.loads(Path(args.boot_audit).read_text(encoding="utf-8"))
+    boot_map = {r["clip_id"]: r for r in boot_data["clips"]}
+    all_clips = sorted(idx_data["clips"], key=lambda r: (-_est_len_60(r, boot_map), r["clip_id"]))
+    only_set: set[str] | None = None
     if args.only_clips_file:
-        total_clips = sum(1 for ln in Path(args.only_clips_file).read_text(encoding="utf-8").splitlines() if ln.strip())
-    else:
-        idx_data = json.loads(Path(args.index_json).read_text(encoding="utf-8"))
-        total_clips = len(idx_data["clips"])
+        only_set = {ln.strip() for ln in Path(args.only_clips_file).read_text(encoding="utf-8").splitlines() if ln.strip()}
+        all_clips = [r for r in all_clips if r["clip_id"] in only_set]
+    total_clips = len(all_clips)
+    all_clip_ids = [r["clip_id"] for r in all_clips]
 
-    procs: list[tuple[int, str, subprocess.Popen, Any]] = []
+    procs: list[tuple[int, str, list[str], Path, subprocess.Popen, Any]] = []
     t0 = time.time()
-    print(f"Launching {num_shards} shard workers across GPUs {gpus} ({args.workers_per_gpu}/GPU) for {total_clips} clips...", flush=True)
+    last_prog: dict[int, float] = {}
+    killed_shards: set[int] = set()
+    failed_gpu_ids: set[int] = set()
+    print(f"Launching {num_shards} shard workers across healthy GPUs {gpus} ({args.workers_per_gpu}/GPU) for {total_clips} clips...", flush=True)
     for si in range(num_shards):
         gpu_id = gpus[si // args.workers_per_gpu]
-        dev = f"cuda:{gpu_id}"
+        dev_label = f"cuda:{gpu_id}"
+        shard_cids = all_clip_ids[si::num_shards]
         shard_log = log_dir / f"_shard_{si}.log"
         fh = open(shard_log, "w", encoding="utf-8")
         cmd = [
             sys.executable, str(Path(__file__).resolve()),
-            "--device", dev,
+            "--device", "cuda:0",
             "--shard", str(si),
             "--num-shards", str(num_shards),
             "--out-root", args.out_root,
@@ -612,25 +669,55 @@ def launch_multi_gpu(args: argparse.Namespace) -> int:
             "--index-json", args.index_json,
             "--boot-audit", args.boot_audit,
         ]
+        if args.hips_tilt_json:
+            cmd.extend(["--hips-tilt-json", args.hips_tilt_json])
         if args.only_clips_file:
             cmd.extend(["--only-clips-file", args.only_clips_file])
         if args.subject_144_scale:
             cmd.extend(["--subject-144-scale", args.subject_144_scale])
         worker_env = {
             **os.environ,
+            "CUDA_VISIBLE_DEVICES": gpu_id,
             "OMP_NUM_THREADS": "1",
             "MKL_NUM_THREADS": "1",
             "OPENBLAS_NUM_THREADS": "1",
             "NUMEXPR_NUM_THREADS": "1",
         }
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=worker_env)
-        procs.append((si, dev, p, fh))
-        print(f"  Spawned shard {si} on {dev} (pid={p.pid}) -> {shard_log}", flush=True)
+        procs.append((si, gpu_id, shard_cids, shard_log, p, fh))
+        last_prog[si] = t0
+        print(f"  Spawned shard {si} on {dev_label} (CUDA_VISIBLE_DEVICES={gpu_id}, pid={p.pid}) -> {shard_log}", flush=True)
 
-    # Monitor until all workers exit
+    # Monitor until all workers exit (with GPU fault & stall watchdog)
     while True:
-        alive = [p for _, _, p, _ in procs if p.poll() is None]
-        n_json = sum(1 for f in log_dir.glob("*.json") if not f.name.startswith("_"))
+        now = time.time()
+        for si, gpu_id, shard_cids, shard_log, p, fh in procs:
+            if si in killed_shards or p.poll() is not None:
+                continue
+            try:
+                if shard_log.exists():
+                    mt = shard_log.stat().st_mtime
+                    if mt > last_prog[si]:
+                        last_prog[si] = mt
+            except OSError:
+                pass
+            ok_smi, smi_reason = is_gpu_smi_healthy(int(gpu_id))
+            stalled = (now - last_prog[si]) > 420.0
+            if (not ok_smi) or stalled:
+                why = smi_reason if not ok_smi else f"stalled>{int(now - last_prog[si])}s"
+                print(f"[watchdog] Killing shard {si} on GPU {gpu_id} (pid={p.pid}): {why}", flush=True)
+                try:
+                    p.kill()
+                except OSError:
+                    pass
+                killed_shards.add(si)
+                failed_gpu_ids.add(int(gpu_id))
+
+        alive = [p for si, _, _, _, p, _ in procs if si not in killed_shards and p.poll() is None]
+        if only_set is not None:
+            n_json = sum(1 for c in only_set if (log_dir / f"{c}.json").exists())
+        else:
+            n_json = sum(1 for f in log_dir.glob("*.json") if not f.name.startswith("_"))
         elapsed_m = (time.time() - t0) / 60.0
         rate = n_json / max(time.time() - t0, 1e-3)
         eta_m = ((total_clips - n_json) / rate / 60.0) if rate > 0.01 else 0.0
@@ -643,16 +730,82 @@ def launch_multi_gpu(args: argparse.Namespace) -> int:
             break
         time.sleep(30)
 
-    exit_codes = {}
-    for si, dev, p, fh in procs:
-        fh.close()
-        exit_codes[f"shard_{si}_{dev}"] = p.returncode
-    # Count final statuses
+    exit_codes: dict[str, int] = {}
+    retry_clips: list[str] = []
+    for si, gpu_id, shard_cids, _, p, fh in procs:
+        try:
+            fh.close()
+        except OSError:
+            pass
+        rc = -9 if si in killed_shards else p.returncode
+        exit_codes[f"shard_{si}_cuda:{gpu_id}"] = rc
+        if si in killed_shards or rc != 0:
+            failed_gpu_ids.add(int(gpu_id))
+            for cid in shard_cids:
+                lp = log_dir / f"{cid}.json"
+                if not lp.exists() or lp.stat().st_mtime < t0:
+                    retry_clips.append(cid)
+                    continue
+                d = json.loads(lp.read_text(encoding="utf-8"))
+                err_s = str(d.get("error", "")).lower()
+                if d.get("status") == "error" and ("cuda" in err_s or "device" in err_s or "cublas" in err_s):
+                    retry_clips.append(cid)
+
+    # Mid-run GPU crash auto-recovery on surviving GPU(s)
+    recovery_ok = True
+    if retry_clips:
+        retry_clips = sorted(set(retry_clips))
+        surviving = probe_healthy_gpus(exclude=failed_gpu_ids)
+        if surviving:
+            rec_gpu = str(surviving[-1])
+            retry_file = log_dir / "_gpu_recovery_clips.txt"
+            retry_file.write_text("\n".join(retry_clips) + "\n", encoding="utf-8")
+            rec_log = log_dir / "_shard_recovery.log"
+            print(
+                f"[recovery] Retrying {len(retry_clips)} clip(s) from failed GPU(s) {sorted(failed_gpu_ids)} "
+                f"on surviving GPU {rec_gpu} -> {rec_log}",
+                flush=True,
+            )
+            cmd_r = [
+                sys.executable, str(Path(__file__).resolve()),
+                "--device", "cuda:0",
+                "--shard", "0",
+                "--num-shards", "1",
+                "--out-root", args.out_root,
+                "--log-dir", args.log_dir,
+                "--ckpt", args.ckpt,
+                "--index-json", args.index_json,
+                "--boot-audit", args.boot_audit,
+                "--only-clips-file", str(retry_file),
+            ]
+            if args.hips_tilt_json:
+                cmd_r.extend(["--hips-tilt-json", args.hips_tilt_json])
+            if args.subject_144_scale:
+                cmd_r.extend(["--subject-144-scale", args.subject_144_scale])
+            env_r = {
+                **os.environ,
+                "CUDA_VISIBLE_DEVICES": rec_gpu,
+                "OMP_NUM_THREADS": "1",
+                "MKL_NUM_THREADS": "1",
+                "OPENBLAS_NUM_THREADS": "1",
+                "NUMEXPR_NUM_THREADS": "1",
+            }
+            with open(rec_log, "w", encoding="utf-8") as rfh:
+                rr = subprocess.run(cmd_r, stdout=rfh, stderr=subprocess.STDOUT, env=env_r)
+            exit_codes[f"recovery_cuda:{rec_gpu}"] = rr.returncode
+            recovery_ok = rr.returncode == 0
+        else:
+            print(f"[recovery] ERROR: no surviving GPUs after failure on {sorted(failed_gpu_ids)}", flush=True)
+            recovery_ok = False
+
+    # Count final statuses (scoped to only_set when --only-clips-file is used)
     statuses: dict[str, int] = {}
     fb_count = 0
-    for f in log_dir.glob("*.json"):
-        if f.name.startswith("_"):
-            continue
+    if only_set is not None:
+        check_files = [log_dir / f"{c}.json" for c in sorted(only_set) if (log_dir / f"{c}.json").exists()]
+    else:
+        check_files = [f for f in log_dir.glob("*.json") if not f.name.startswith("_")]
+    for f in check_files:
         d = json.loads(f.read_text(encoding="utf-8"))
         st = d.get("status", "unknown")
         statuses[st] = statuses.get(st, 0) + 1
@@ -663,6 +816,8 @@ def launch_multi_gpu(args: argparse.Namespace) -> int:
         f"statuses={statuses} | fallback_to_amc={fb_count}",
         flush=True,
     )
+    if retry_clips:
+        return 0 if (recovery_ok and statuses.get("error", 0) == 0) else 1
     return 0 if all(v == 0 for v in exit_codes.values()) and statuses.get("error", 0) == 0 else 1
 
 
@@ -674,11 +829,12 @@ def main() -> int:
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--out-root", default=str(repo_root))
     ap.add_argument("--log-dir", default=str(repo_root / "outputs/batch_logs_v3"))
-    ap.add_argument("--ckpt", default=str(repo_root / "checkpoints/soma_damo_v5_best.pt"))
+    ap.add_argument("--ckpt", default=str(repo_root / "outputs/checkpoints/soma_damo_v5_best.pt"))
     ap.add_argument("--index-json", default=str(repo_root / "outputs/dataset_index.json"))
     ap.add_argument("--boot-audit", default=str(repo_root / "outputs/bootstrap_audit.json"))
+    ap.add_argument("--hips-tilt-json", default=str(repo_root / "configs/subject_hips_tilt_deg.json"))
     ap.add_argument("--launch-multi-gpu", action="store_true")
-    ap.add_argument("--gpus", default="0,1")
+    ap.add_argument("--gpus", default="auto")
     ap.add_argument("--workers-per-gpu", type=int, default=2)
     ap.add_argument("--only-clips-file", default="")
     ap.add_argument("--subject-144-scale", default="")

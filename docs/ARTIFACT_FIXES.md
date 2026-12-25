@@ -14,18 +14,18 @@ All Before/After motion sheets below were rendered using the real **NVlabs/SOMA-
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | **C3D coverage** | `1,630` (`64.0%`) | `1,630` (`64.0%`) | `1,630` (`64.0%`) | `2,395` (`94.0%`) | **`2,395 / 2,548` (`94.0%`)** |
 | **Neural checkpoint** | `v2` | `v3` | `v3` | `v4` (`xlo` uni) | **`v5`** (`low` barycentric) |
-| **Gold quality tier** | `2,335` (`91.7%`) | `2,387` (`93.8%`) | `2,426` (`95.3%`) | `2,494` (`98.0%`) | **`2,501` (`98.2%`)** |
-| **Silver quality tier** | `189` (`7.4%`) | `137` (`5.4%`) | `108` (`4.2%`) | `50` (`2.0%`) | **`42` (`1.6%`)** |
+| **Gold quality tier** | `2,335` (`91.7%`) | `2,387` (`93.8%`) | `2,426` (`95.3%`) | `2,494` (`98.0%`) | **`2,502` (`98.3%`)** |
+| **Silver quality tier** | `189` (`7.4%`) | `137` (`5.4%`) | `108` (`4.2%`) | `50` (`2.0%`) | **`41` (`1.6%`)** |
 | **Bronze quality tier** | `22` (`0.9%`) | `22` (`0.9%`) | `12` (`0.5%`) | `2` (`0.1%`) | **`3` (`0.1%`, 0 unique)** |
-| **Auto-promoted -> Pure C3D** | — | — | — | `40` | **`56`** |
+| **Auto-promoted -> Pure C3D** | — | — | — | `40` | **`65`** |
 | **Fallback to `asf_amc_temporal`** | — | `8` | `1` | `4` | **`3`** (`82_01/18, 87_04`) |
 | **C3D marker RMSE, inlier p50 (mm)** | `15.88` | `11.34` | `11.24` | `11.08` | **`10.55`** |
-| **C3D marker RMSE, inlier p95 (mm)** | `36.23` | `32.27` | `28.45` | `25.20` | **`22.08`** |
-| **C3D marker RMSE, inlier p99 (mm)** | — | `56.34` | `49.43` | `32.93` | **`30.24`** |
+| **C3D marker RMSE, inlier p95 (mm)** | `36.23` | `32.27` | `28.45` | `25.20` | **`21.89`** |
+| **C3D marker RMSE, inlier p99 (mm)** | — | `56.34` | `49.43` | `32.93` | **`30.09`** |
 | **C3D marker RMSE, inlier max (mm)** | — | `144.75` | `142.19` | `57.33` | **`43.72`** |
-| **C3D marker RMSE, inlier mean (mm)** | `18.29` | `14.44` | `13.72` | `12.71` | **`11.76`** |
-| **Max EE position jerk (m/s^3)** | — | `387,112` | `5,154` | `5,154` | **`4,306`** (`p99 3,385`) |
-| **EE ang vel p95 / max (deg/s)** | — | `537.3 / 1,026.3` | `554.0 / 869.6` | `515.3 / 869.8` | **`515.4 / 941.8`** |
+| **C3D marker RMSE, inlier mean (mm)** | `18.29` | `14.44` | `13.72` | `12.71` | **`11.74`** |
+| **Max EE position jerk (m/s^3)** | — | `387,112` | `5,154` | `5,154` | **`4,306`** (`p99 3,379`) |
+| **EE ang vel p95 / max (deg/s)** | — | `537.3 / 1,026.3` | `554.0 / 869.6` | `515.3 / 869.8` | **`516.1 / 941.8`** |
 | **Clips with knee step `> 25 deg`** | — | `2` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Clips with spine yaw `> 90 deg`** | — | `2` | `0 / 2,546` | `0 / 2,546` | **`0 / 2,546`** |
 | **Subject `144` C3D-only max RMSE (mm, n=34)** | `29.91` | `22.85` | `22.85` | `22.85` | **`21.69`** (`34/34` Gold) |
@@ -265,6 +265,27 @@ All Before/After motion sheets below were rendered using the real **NVlabs/SOMA-
     - **`88_02` (`36.13 -> 33.63 mm`), `104_48` (`44.08 -> 33.73 mm`, `hSw 0.03°`), `111_06` (`43.72 mm`, `jk 2,130 -> 1,934`)**: clean pure-C3D
     - **`80_30` (`16.35 -> 15.64 mm`, `hSw 0.07°`), `91_50` / `105_50` (`18.00 mm`, `hSw 0.09°`)**: straight neutral wrists
     - **Corpus totals**: **`Gold 2,501 / 2,546 (98.2%, 2,149 unique)`**, **`Silver 42 (1.6%, 30 unique)`**, **`Bronze 3 (0.1%, 0 unique)`**, **`Promoted -> Pure C3D: 56`**, **`max C3D RMSE: 46.46 -> 43.72 mm`**, **`p99: 31.02 -> 30.24 mm`**, **`p95: 22.11 -> 22.08 mm`**, **`|Arm twist| > 105°: 38 -> 33`**.
+  - **Follow-up 4 (GEM-X-verified Subject `05` rigid `Hips` sagittal pitch calibration — `16 / 18` paired clips accepted)**: Auditing `allmpg_0.zip` (`84` clips, `53` high-conf) with `NVlabs/GEM-X` revealed a systematic `+20.2°` forward `Hips` pelvic-tilt offset (`IQR 3.6°`, `100%` sign agreement, `soma_med +22.46°` vs. `gemx_med +2.31°`) compensated by `-23.63°` `Spine1/Spine2/Chest` counter-pitch across Subject `05`'s ASF-backed clips (`9 / 11` high-conf flags in `allmpg_0`). Added exact rigid child-counter-rotating compensation (`apply_hips_tilt_compensation_np(-20.6°)` in `scripts/soma_hybrid_solver.py`, applied **only** to non-pure-C3D clips via `configs/subject_hips_tilt_deg.json`) with strict per-clip backup-and-restore acceptance gates (`scripts/gemx_aggregate_and_calibrate.py`):
+    - **Accepted `16 / 18`** paired Subject `05` clips; **safely restored `2 / 18`** (`05_05`: `rmse 28.60 -> 31.22 mm`, `05_16`: `27.65 -> 30.25 mm`, preserving Gold tier).
+    - **`05_06`**: promoted to `c3d_neural_pure`, **`SILVER 40.72 -> GOLD 28.49 mm`**, `jerk 3,494 -> 2,545 m/s³`, `hip_tilt +26.0° -> +16.1°`, `sp_pitch -22.6° -> -13.6°`.
+    - **`05_13`**: `hip_tilt +22.9° -> +3.1°`, `sp_pitch -29.2° -> -7.8°`, `rmse 27.27 -> 25.70 mm`, **`jerk 3,485 -> 736 m/s³` (`4.7×` lower)**.
+    - **`allmpg_0` post-fix Subject `05` audit (`n=13` high-conf)**: `median_delta_deg` **`+20.2° -> +2.42°`** (`IQR 4.86°`, `soma_med +3.31°` vs. `gemx_med +1.68°`, `soma_spine_pitch_med -23.63° -> -7.06°`, `meets_calibration_criteria: True -> False`).
+    - **Updated corpus totals**: **`Gold 2,502 / 2,546 (98.3%, 2,150 unique)`**, **`Silver 41 (1.6%, 29 unique)`**, **`Bronze 3 (0.1%, 0 unique)`**, **`Promoted -> Pure C3D: 57`**, `C3D RMSE p50=10.55 / p95=22.17 / p99=30.09 / max=43.72 mm`, `missing=0, corrupt=0, replay_fail=0/100`.
+  - **Follow-up 5 (Full `12/12` `allmpg_*.zip` `NVlabs/GEM-X` video audit & Subjects `26, 28, 39` rigid `Hips` tilt calibration — `35 / 36` accepted)**: Audited all `936` archived CMU reference `.mpg` videos across `12 / 12` archives (`935 / 936` completed; `1` empty/untracked clip `56_01`; `high=776, medium=84, low=75`; `271` corner PiPs masked, `432` multi-person scenes disambiguated, `71` occluded tracks stitched; high-conf medians across `47` subjects: `knee_pole 7.25°/7.73°`, `chest_up 8.26°`, `head_up/fwd 12.57°/13.37°`, `limb 14.21°`, `foot_sole 14.62°/12.98°`, `foot_fwd 15.86°/14.11°`, `elbow_pole 19.14°/21.60°`, `palm_norm 21.33°/22.75°`). Three additional ASF skeletons passed the strict counter-pitch statistical gate (`n>=3`, `|delta|>=10°`, `IQR<=12°`, `sign>=80%`, opposite `spine_pitch>=8°`) and were calibrated via `configs/subject_hips_tilt_deg.json` with per-clip guarded reconversion:
+    - **Subject `26` (`-12.8°`, `n=7`, `delta=+12.79°`, `IQR=0.85°`, `sp_soma=-11.88°`)**: **`8 / 8` accepted** (`26_02..26_08` `hip_tilt +10.9°..+12.5° -> -0.8°..+0.4°`, `sp_pitch -15.5°..-11.1° -> -2.6°..+1.5°`).
+    - **Subject `28` (`-21.0°`, `n=13`, `delta=+20.98°`, `IQR=2.78°`, `sp_soma=-13.33°`)**: **`14 / 15` accepted**, **`1` safely restored** (`28_11`: `rmse 18.26 -> 23.96 mm`). Notable improvement: `28_05` (`rmse 19.44 -> 11.83 mm`, `hip +16.2° -> -3.8°`, `sp -28.9° -> -8.7°`), `28_08` (`16.64 -> 15.10 mm`, `jerk 2,067 -> 1,273 m/s³`).
+    - **Subject `39` (`-18.6°`, `n=5`, `delta=+18.65°`, `IQR=0.92°`, `sp_soma=-21.74°`)**: **`14 / 14` accepted** (`hip_tilt +15.7°..+17.4° -> -1.5°..0.0°`, `sp_pitch -22.9°..-16.1° -> -4.1°..+2.4°`, `39_14: 8.11 -> 7.66 mm`).
+    - **Final verified corpus (`05, 26, 28, 39` calibrated, `51 / 54` clips accepted, `3` safely restored)**: **`Gold 2,502 / 2,546 (98.3%, 2,150 unique)`**, **`Silver 41 (1.6%, 29 unique)`**, **`Bronze 3 (0.1%, 0 unique)`**, `659.48 MB`, `C3D RMSE p50=10.56 / p95=22.17 / p99=30.09 / max=43.72 mm`, `mean=11.76 mm`, `missing=0, corrupt=0, replay_fail=0/100` (`38 / 38` release files SHA-256 verified locally).
+  - **Follow-up 6 (`28_05` curated pure-C3D left-hand pop fix)**: Added `28_05` to `CURATED_PURE_C3D_CLIPS` (`scripts/convert_all_cmu_soma.py`) to eliminate the `f≈1220..1273` left-hand/arm snap (`palm_inv_frames_detected=82` in paired hybrid). Pure-C3D (`T=1622`, `0` frames trimmed) kept **Gold** and improved every kinematic metric: `RMSE 11.83 -> 11.67 mm`, `p95 23.06 -> 22.95 mm`, `max_ee_ang_vel 523.1 -> 437.7 °/s`, `max_ee_pos_jerk 920.05 -> 410.94 m/s³`, `LH jerk[1150:1300] 613.3 -> 280.8 m/s³`, `LeftHand max_step 5.06° -> 2.91°/f`, `LeftArm max_step 10.67° -> 6.51°/f`, `max_arm_twist 120.07° -> 66.13°` (`c3d_neural_hybrid: 2,237`, `c3d_neural_pure: 113`, `Promoted -> Pure C3D: 58`, `missing=0, corrupt=0, replay_fail=0/100`).
+  - **Follow-up 7 (3-way C3D Referee Audit — `BOOT` vs. `GEM-X` vs. `SOMA` across `762` high-conf clips & `7/7` hidden part-level defect rescues)**: Evaluated all `762` matched high-conf clips via symmetric per-frame SE(3) Kabsch + shared `z_m <= 0.25 m` (`scripts/gemx_c3d_referee_audit.py`): `SOMA 16.82 mm` (`m30 93.62%`) vs. `BOOT 19.36 mm` (`90.32%`) vs. `GEM-X 39.12 mm` (`62.11%`), `SOMA` beating `GEM-X` on **`761 / 762 (99.9%)`** (`p = 2.2e-126`). Deep-diving the `1` clip where `GEM-X` won overall (`79_84`) plus `6` genuine `>10 mm` part-level wins (`54_11`, `54_16`, `79_28`, `80_19`, `80_57`, `80_66`) revealed hidden Gold-tier `geomLBS`/bootstrap artifacts on static feet and reaching hands. Adding all `7` to `CURATED_PURE_C3D_CLIPS` passed every gate **`7 / 7` (`0` restored, `0/0` trimmed, all Gold)**:
+    - **`54_11`**: `r_hand 55.61 -> 6.65 mm` (`p95 154.05 -> 12.12 mm`), `r_arm 32.57 -> 9.24 mm`, `solver RMSE 26.13 -> 9.08 mm`, `jerk 2,887 -> 476 m/s³`.
+    - **`54_16`**: `l_foot 50.89 -> 9.66 mm`, `r_foot 46.95 -> 8.93 mm`, `PA-C3D overall 28.17 -> 14.58 mm` (`m30 81.70 -> 96.18%`).
+    - **`80_19`**: `l_foot 49.33 -> 9.10 mm`, `PA-C3D overall 21.28 -> 12.05 mm` (`m30 92.42 -> 98.72%`).
+    - **`80_66`**: `l_foot 46.50 -> 8.07 mm`, `solver RMSE 26.24 -> 15.11 mm`, `PA-C3D overall 28.11 -> 17.17 mm`, `jerk 911 -> 296 m/s³`.
+    - **`80_57`**: `l_foot 47.63 -> 13.06 mm`, `solver RMSE 23.51 -> 12.26 mm`, `PA-C3D overall 24.58 -> 15.29 mm`.
+    - **`79_84`**: `l_hand 54.48 -> 18.10 mm`, `l_arm 46.77 -> 32.79 mm`, `PA-C3D overall 30.74 -> 21.45 mm` (`m30 72.42 -> 91.08%`, beating `GEM-X 28.92 mm` by `7.47 mm`).
+    - **`79_28`**: `l_arm 43.08 -> 26.78 mm`, `PA-C3D overall 23.71 -> 17.82 mm`, `jerk 411 -> 137 m/s³`.
+    - **Updated corpus totals**: `c3d_neural_hybrid: 2,230`, `c3d_neural_pure: 120` (`Promoted -> Pure C3D: 65`), `Gold 2,502 (98.3%, 2,150 unique)`, `C3D RMSE p50=10.55 / p95=21.89 / p99=30.09 / max=43.72 mm`, `mean=11.74 mm`, `ee_av p50/p95=243.35 / 516.07 °/s`, `ee_jk p50/p95=938.64 / 2,739.96 m/s³`, `missing=0, corrupt=0, replay_fail=0/100`.
 
 ![Curated Pure-C3D Arm & Wrist Rescue](images/example_curated_arm_rescue_v5.png)
 
